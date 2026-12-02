@@ -32,3 +32,9 @@ macro_rules! a {
     let formatted2 = verusfmt::run(&formatted1, Default::default()).unwrap();
     assert_eq!(formatted1, formatted2);
 }
+
+#[test]
+fn blank_line_after_inner_doc_comment_is_kept() {
+    let file = "//! Docs\n\n/// Item\nuse a;\n\nverus! {\n\nfn f() {\n}\n\n} // verus!\n";
+    assert_eq!(verusfmt::run(file, Default::default()).unwrap(), file);
+}

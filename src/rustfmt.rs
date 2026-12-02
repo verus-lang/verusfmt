@@ -4,7 +4,7 @@
 use std::io::Write;
 use std::process::{Command, Stdio};
 
-use pest::{iterators::Pair, Parser};
+use pest::Parser;
 use pest_derive::Parser;
 
 use fs_err as fs;
@@ -13,8 +13,14 @@ use fs_err as fs;
 #[grammar = "verus-minimal.pest"]
 pub struct MinimalVerusParser;
 
-fn is_multiline_comment(pair: &Pair<Rule>) -> bool {
-    matches!(&pair.as_span().as_str()[..2], "/*")
+/// The position after the line break at `pos`, if there is one.
+fn skip_newline(s: &str, pos: usize) -> usize {
+    let rest = &s[pos..];
+    pos + if rest.starts_with("\r\n") {
+        2
+    } else {
+        rest.starts_with('\n') as usize
+    }
 }
 
 /// Run rustfmt, only on code outside the `verus!` macro.
@@ -60,8 +66,11 @@ fn rustfmt_with_config(s: &str, config: &RustFmtConfig) -> Option<String> {
 
     let mut folded_verus_macro_invocations = vec![];
     let mut collapsed_input = String::new();
+    // The grammar skips whitespace between pairs; copy it from the source so that it is kept.
+    let mut copied_until = 0;
 
     for pair in parsed_file {
+        let span = pair.as_span();
         let rule = pair.as_rule();
         match rule {
             Rule::EOI => {
@@ -71,14 +80,14 @@ fn rustfmt_with_config(s: &str, config: &RustFmtConfig) -> Option<String> {
                 unreachable!("All whitespace should be auto-eaten")
             }
             Rule::non_verus | Rule::COMMENT => {
-                collapsed_input += pair.as_str();
-                if rule == Rule::COMMENT && is_multiline_comment(&pair) {
-                    collapsed_input += "\n";
-                }
+                collapsed_input += &s[copied_until..span.end()];
+                copied_until = span.end();
             }
             Rule::verus_macro_use => {
+                collapsed_input += &s[copied_until..span.start()];
                 folded_verus_macro_invocations.push(pair.as_str().trim());
                 collapsed_input += "verus!{}\n";
+                copied_until = skip_newline(s, span.end());
             }
             _ => {
                 unreachable!("Unexpected rule: {:?}", rule)
@@ -86,7 +95,8 @@ fn rustfmt_with_config(s: &str, config: &RustFmtConfig) -> Option<String> {
         }
     }
 
-    let formatted = run_rustfmt(&collapsed_input, config)?;
+    // rustfmt keeps a leading blank line before an indented item, then drops it on the next run
+    let formatted = run_rustfmt(collapsed_input.trim_start(), config)?;
 
     let parsed_file = MinimalVerusParser::parse(Rule::file, &formatted)
         .expect("Minimal parsing should never fail. If it did, please report this as an error.")
@@ -98,8 +108,10 @@ fn rustfmt_with_config(s: &str, config: &RustFmtConfig) -> Option<String> {
     let mut final_output = String::new();
 
     let mut immediately_after_verus_macro = false;
+    let mut copied_until = 0;
     for pair in parsed_file {
         let rule = pair.as_rule();
+        let span = pair.as_span();
         match rule {
             Rule::EOI => {
                 // End of input, do nothing
@@ -118,12 +130,11 @@ fn rustfmt_with_config(s: &str, config: &RustFmtConfig) -> Option<String> {
                     }
                     immediately_after_verus_macro = false;
                 }
-                final_output += pair.as_str();
-                if rule == Rule::COMMENT && is_multiline_comment(&pair) {
-                    final_output += "\n";
-                }
+                final_output += &formatted[copied_until..span.end()];
+                copied_until = span.end();
             }
             Rule::verus_macro_use => {
+                final_output += &formatted[copied_until..span.start()];
                 let trailing_line = final_output
                     .rfind('\n')
                     .map(|i| &final_output[i + 1..])
@@ -138,6 +149,7 @@ fn rustfmt_with_config(s: &str, config: &RustFmtConfig) -> Option<String> {
                 final_output += "\n";
                 final_output += &trailing_whitespace;
                 immediately_after_verus_macro = true;
+                copied_until = skip_newline(&formatted, span.end());
             }
             _ => {
                 unreachable!("Unexpected rule: {:?}", rule)

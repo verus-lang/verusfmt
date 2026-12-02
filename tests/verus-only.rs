@@ -54,3 +54,24 @@ pub fn some_fn() {}
     pub fn some_fn() {}
     ");
 }
+
+#[test]
+fn leaves_text_outside_verus_macro_byte_for_byte() {
+    for file in [
+        "//! Docs  \n\n/// Item  \nuse a;\n",
+        "fn a() {}  \r\nfn b() {}\r\n",
+        "fn a() {}\rfn b() {}\r",
+        "fn a() {}  ",
+        "//! Docs\n\nuse a;\n\nverus! {\nfn f() {}\n} // verus!\n\n/// Tail  \nfn g() {}\n",
+    ] {
+        let formatted = parse_and_format(file).unwrap();
+        let outside = |s: &str| s.split("verus! {").next().unwrap().to_owned();
+        assert_eq!(outside(&formatted), outside(file));
+    }
+}
+
+#[test]
+fn leaves_files_without_verus_macro_unchanged() {
+    let file = "//! Docs  \r\n\r\n/// Item  \r\nuse a;\rfn f() {}  ";
+    assert_eq!(parse_and_format(file).unwrap(), file);
+}
