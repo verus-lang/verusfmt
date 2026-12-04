@@ -11,6 +11,7 @@ fn compare(file: &str) {
             file_name: None,
             run_rustfmt: false,
             rustfmt_config: Default::default(),
+            fmt_verus_spec_attr: false,
         },
     )
     .unwrap();

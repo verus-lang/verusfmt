@@ -1103,6 +1103,40 @@ fn to_doc<'a>(
         Rule::where_preds => comma_delimited(ctx, arena, pair, false).group(),
         Rule::where_pred => map_to_doc(ctx, arena, pair),
         Rule::visibility => map_to_doc(ctx, arena, pair).append(arena.space()),
+        Rule::verus_spec_attr => {
+            let pairs = pair.into_inner();
+
+            if pairs.is_empty() {
+                arena.text("#[verus_spec()]")
+            } else {
+                arena
+                    .concat(pairs.map(|p| {
+                        match p.as_rule() {
+                            Rule::COMMENT => arena
+                                .hardline()
+                                .append(to_doc(ctx, p, arena))
+                                .nest(INDENT_SPACES),
+                            Rule::verus_spec_attr_return => to_doc(ctx, p, arena),
+                            _ => {
+                                let children = p.into_inner();
+
+                                arena.concat(children.map(|p| match p.as_rule() {
+                                    Rule::COMMENT => to_doc(ctx, p, arena).nest(2 * INDENT_SPACES),
+                                    _ => to_doc(ctx, p, arena),
+                                }))
+                            }
+                        }
+                    }))
+                    .append(arena.hardline())
+                    .enclose("#[verus_spec(", ")]")
+            }
+        }
+        Rule::verus_spec_attr_return => {
+            arena.concat(pair.into_inner().map(|p| match p.as_rule() {
+                Rule::fatarrow_str => arena.text(" =>"),
+                _ => to_doc(ctx, p, arena),
+            }))
+        }
         Rule::attr_core => arena.text(pair.as_str()),
         Rule::attr => {
             let d = map_to_doc(ctx, arena, pair.clone());
@@ -1530,6 +1564,9 @@ fn to_doc<'a>(
         Rule::inner_docstring_comment => s,
         Rule::verus_macro_body => items_to_doc(ctx, arena, pair, false),
         Rule::file
+        | Rule::verus_spec_attr_file
+        | Rule::verus_spec_attr_start
+        | Rule::non_verus_spec_attr
         | Rule::non_verus
         | Rule::non_verus_macro_call
         | Rule::verus_macro_use
@@ -1885,6 +1922,8 @@ pub struct RunOptions {
     pub run_rustfmt: bool,
     /// Whether to perform extra configuration for the rustfmt run. Ignored if `run_rustfmt` is false.
     pub rustfmt_config: RustFmtConfig,
+    /// Whether to also format specifications inside `#[verus_spec(...)]` attributes.
+    pub fmt_verus_spec_attr: bool,
 }
 
 impl Default for RunOptions {
@@ -1893,6 +1932,7 @@ impl Default for RunOptions {
             file_name: None,
             run_rustfmt: true,
             rustfmt_config: Default::default(),
+            fmt_verus_spec_attr: false,
         }
     }
 }
@@ -1905,7 +1945,7 @@ pub fn run(s: &str, opts: RunOptions) -> miette::Result<String> {
 
     let verus_fmted = parse_and_format(unparsed_file).map_err(|e| {
         e.with_source_code(miette::NamedSource::new(
-            file_name,
+            file_name.clone(),
             unparsed_file.to_owned(),
         ))
     })?;
@@ -1918,5 +1958,47 @@ pub fn run(s: &str, opts: RunOptions) -> miette::Result<String> {
             .ok_or(miette::miette!("rustfmt failed"))?
     };
 
+    if opts.fmt_verus_spec_attr {
+        format_verus_spec_attrs(&formatted_output)
+            .map_err(|e| e.with_source_code(miette::NamedSource::new(file_name, formatted_output)))
+    } else {
+        Ok(formatted_output)
+    }
+}
+
+fn format_verus_spec_attrs(s: &str) -> miette::Result<String> {
+    let parsed_file = VerusParser::parse(Rule::verus_spec_attr_file, s)
+        .map_err(ParseAndFormatError::from)?
+        .next()
+        .expect("There will be exactly one specification attribute file")
+        .into_inner();
+    let ctx = Context {
+        inline_comment_lines: find_inline_comment_lines(s),
+    };
+
+    let mut formatted_output = String::new();
+    let mut copied_until = 0;
+
+    for pair in parsed_file {
+        if pair.as_rule() != Rule::verus_spec_attr {
+            continue;
+        }
+
+        let span = pair.as_span();
+        let line_start = s[..span.start()].rfind('\n').map_or(0, |i| i + 1);
+        let indent: String = s[line_start..span.start()]
+            .chars()
+            .take_while(|c| matches!(c, ' ' | '\t'))
+            .collect();
+        let arena = Arena::<()>::new();
+        let doc = to_doc(&ctx, pair, &arena).indent(indent.len()).into_doc();
+        let formatted = strip_whitespace(fix_inline_comments(format_doc(doc)));
+
+        formatted_output += &s[copied_until..span.start()];
+        formatted_output += formatted.trim_start().trim_end_matches('\n');
+        copied_until = span.end();
+    }
+
+    formatted_output += &s[copied_until..];
     Ok(formatted_output)
 }

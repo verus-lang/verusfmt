@@ -20,7 +20,7 @@ enum UnstableCommand {
 /// An opinionated formatter for Verus code
 ///
 /// Formats code both inside and outside the `verus!{}` macro (using rustfmt for code outside it).
-/// Use `--verus-only` to restrict formatting to only be inside the macro.
+/// Use `--verus-only` to skip rustfmt, and `--verus-attrs` to also format specification attributes.
 #[derive(ClapParser)]
 #[command(version, about)]
 struct Args {
@@ -32,6 +32,9 @@ struct Args {
     /// Only format code inside the Verus macro
     #[arg(long = "verus-only")]
     verus_only: bool,
+    /// Also format specifications inside #[verus_spec(...)] attributes
+    #[arg(long = "verus-attrs")]
+    fmt_verus_spec_attr: bool,
     /// Print debugging output (can be repeated for more detail)
     #[arg(short = 'd', long = "debug", action = clap::ArgAction::Count)]
     debug_level: u8,
@@ -58,6 +61,7 @@ fn process_source(
             file_name: Some(source_name.to_owned()),
             run_rustfmt: !args.verus_only,
             rustfmt_config: rustfmt_config.clone(),
+            fmt_verus_spec_attr: args.fmt_verus_spec_attr,
         },
     )?;
 
@@ -89,6 +93,7 @@ fn process_source(
                 file_name: Some(source_name.to_owned()),
                 run_rustfmt: !args.verus_only,
                 rustfmt_config,
+                fmt_verus_spec_attr: args.fmt_verus_spec_attr,
             },
         )?;
         if formatted_output == reformatted {

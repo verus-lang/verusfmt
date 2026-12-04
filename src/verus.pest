@@ -79,6 +79,33 @@ file = {
     EOI
 }
 
+/// A separate pass over specification attributes, after rustfmt has placed Rust items.
+verus_spec_attr_file = {
+    SOI ~ (verus_spec_attr | non_verus_spec_attr)* ~ EOI
+}
+
+verus_spec_attr_start = !{
+    "#" ~ "[" ~ "verus_spec" ~ &"("
+}
+
+non_verus_spec_attr = @{
+    (!verus_spec_attr_start ~
+        (macro_rules | non_verus_macro_call | string | raw_string | byte_string |
+         raw_byte_string | char | ("//" ~ (!NEWLINE ~ ANY)*) | COMMENT | ANY))+
+}
+
+verus_spec_attr = {
+    "#" ~ "[" ~ "verus_spec" ~ "(" ~ verus_spec_attr_return? ~
+    (requires_clause | recommends_clause | ensures_clause | default_ensures_clause |
+     returns_clause | decreases_clause | opens_invariants_clause | unwind_clause |
+     invariant_except_break_clause | invariant_clause | invariant_ensures_clause)* ~
+    ")" ~ "]"
+}
+
+verus_spec_attr_return = {
+    pat ~ fatarrow_str
+}
+
 /// Region of code that doesn't contain any Verus macro use whatsoever.
 ///
 /// Notice that we explicitly also first check for `macro_rules` (which is

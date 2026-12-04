@@ -92,6 +92,7 @@ fn verus_snapshot_unchanged(path: &std::path::Path) {
         verusfmt::RunOptions {
             file_name: None,
             run_rustfmt: true,
+            fmt_verus_spec_attr: false,
             rustfmt_config: verusfmt::RustFmtConfig {
                 rustfmt_toml: Some(
                     std::fs::read_to_string("./examples/verus-snapshot/source/rustfmt.toml")
