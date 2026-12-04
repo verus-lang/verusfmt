@@ -96,7 +96,7 @@ non_verus_spec_attr = @{
 }
 
 verus_spec_attr = {
-    "#" ~ "[" ~ "verus_spec" ~ "(" ~ verus_spec_attr_return? ~
+    "#" ~ "[" ~ "verus_spec" ~ "(" ~ verus_spec_attr_return? ~ verus_spec_attr_with? ~
     (requires_clause | recommends_clause | ensures_clause | default_ensures_clause |
      returns_clause | decreases_clause | opens_invariants_clause | unwind_clause |
      invariant_except_break_clause | invariant_clause | invariant_ensures_clause)* ~
@@ -105,6 +105,22 @@ verus_spec_attr = {
 
 verus_spec_attr_return = {
     pat ~ fatarrow_str
+}
+
+verus_spec_attr_with = {
+    "with" ~ verus_spec_with_params? ~ verus_spec_with_return?
+}
+
+verus_spec_with_params = {
+    verus_spec_with_param ~ ("," ~ verus_spec_with_param)* ~ ","?
+}
+
+verus_spec_with_param = {
+    attr* ~ tracked_str? ~ pat_no_top_alt ~ colon_str ~ type
+}
+
+verus_spec_with_return = {
+    "->" ~ verus_spec_with_params
 }
 
 /// Region of code that doesn't contain any Verus macro use whatsoever.

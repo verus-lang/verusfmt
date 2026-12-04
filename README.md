@@ -56,7 +56,8 @@ with `--verus-only` to leave the surrounding Rust code unchanged.
 
 The same option also formats `proof!`, `proof_with!`, and `proof_decl!` macro
 contents, including proof statements, ghost/tracked declarations, and ghost
-inputs and outputs.
+inputs and outputs. Attributes also support `with` clauses declaring extra
+ghost/tracked parameters and return values.
 
 **Overriding verusfmt**
 

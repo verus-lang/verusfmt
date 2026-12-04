@@ -426,6 +426,72 @@ fn invalid_proof_macros_report_errors_when_enabled() {
 }
 
 #[test]
+fn formats_spec_attribute_with_tracked_parameter() {
+    let file = r#"#[verus_spec(
+        with Tracked(perm): Tracked<&mut FracTypedPerm<PageStorageType>>
+        requires
+            pi.spec_order() < MAX_ORDER,
+            old(self).writable_page_info(pfn, *old(perm)),
+        ensures
+            old(self).ens_write_page_info(*final(self), pfn, pi, *old(perm), *final(perm)),
+    )]
+fn write_page_info() {}
+"#;
+
+    let expected = r#"#[verus_spec(
+    with
+        Tracked(perm): Tracked<&mut FracTypedPerm<PageStorageType>>,
+    requires
+        pi.spec_order() < MAX_ORDER,
+        old(self).writable_page_info(pfn, *old(perm)),
+    ensures
+        old(self).ens_write_page_info(*final(self), pfn, pi, *old(perm), *final(perm)),
+)]
+fn write_page_info() {}
+"#;
+
+    assert_eq!(format_spec_attrs(file, false), expected);
+    assert_eq!(format_spec_attrs(file, true), expected);
+}
+
+#[test]
+fn formats_spec_attribute_with_ghost_inputs_and_output() {
+    let file = r#"#[verus_spec(ret =>
+        with Tracked(y):Tracked<&mut int>,Ghost(w):Ghost<u64> -> z:Ghost<u32>
+        requires x<100,
+        ensures ret==x, z==x,
+)]
+fn f(x: u32) -> u32 { x }
+"#;
+
+    let formatted = format_spec_attrs(file, false);
+
+    assert!(formatted.contains("        Tracked(y): Tracked<&mut int>,"));
+    assert!(formatted.contains("        Ghost(w): Ghost<u64>,"));
+    assert!(formatted.contains("        -> z: Ghost<u32>"));
+    format_spec_attrs(file, true);
+}
+
+#[test]
+fn formats_spec_attribute_with_multiple_ghost_outputs() {
+    let file = r#"#[verus_spec(ret =>
+        with -> y:Ghost<u8>,z:Ghost<u32>
+        ensures ret==1u64,y@==3u8,z@==2u32,
+)]
+fn f() -> u64 {
+    proof_with!{|=(Ghost(3u8),Ghost(2u32))}
+    1
+}
+"#;
+
+    let formatted = format_spec_attrs(file, false);
+
+    assert!(formatted.contains("-> y: Ghost<u8>, z: Ghost<u32>"));
+    assert!(formatted.contains("proof_with! { |= (Ghost(3u8), Ghost(2u32)) }"));
+    format_spec_attrs(file, true);
+}
+
+#[test]
 fn proof_macro_comments_and_delimiters_are_preserved() {
     let file = r#"fn f() {
     proof! {

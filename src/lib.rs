@@ -1246,7 +1246,9 @@ fn to_doc<'a>(
                                 .hardline()
                                 .append(to_doc(ctx, p, arena))
                                 .nest(INDENT_SPACES),
-                            Rule::verus_spec_attr_return => to_doc(ctx, p, arena),
+                            Rule::verus_spec_attr_return | Rule::verus_spec_attr_with => {
+                                to_doc(ctx, p, arena)
+                            }
                             _ => {
                                 let children = p.into_inner();
 
@@ -1267,6 +1269,21 @@ fn to_doc<'a>(
                 _ => to_doc(ctx, p, arena),
             }))
         }
+        Rule::verus_spec_attr_with => arena
+            .hardline()
+            .append("with")
+            .nest(INDENT_SPACES)
+            .append(map_to_doc(ctx, arena, pair)),
+        Rule::verus_spec_with_params => comma_delimited_full(ctx, arena, pair).nest(INDENT_SPACES),
+        Rule::verus_spec_with_param => map_to_doc(ctx, arena, pair),
+        Rule::verus_spec_with_return => arena
+            .hardline()
+            .append("-> ")
+            .append(arena.concat(pair.into_inner().map(|p| match p.as_rule() {
+                Rule::verus_spec_with_params => comma_delimited(ctx, arena, p, false).group(),
+                _ => to_doc(ctx, p, arena),
+            })))
+            .nest(2 * INDENT_SPACES),
         Rule::attr_core => arena.text(pair.as_str()),
         Rule::attr => {
             let d = map_to_doc(ctx, arena, pair.clone());
