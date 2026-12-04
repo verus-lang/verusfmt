@@ -67,7 +67,7 @@ fn format_spec_attrs(s: &str, run_rustfmt: bool) -> String {
     assert_eq!(
         verusfmt::run(&formatted, options()).unwrap(),
         formatted,
-        "formatting specification attributes must be idempotent"
+        "formatting Verus annotations must be idempotent"
     );
 
     formatted
@@ -235,7 +235,10 @@ fn cli_spec_attribute_option_supports_stdin_files_and_check_mode() {
     use std::io::Write;
     use std::process::{Command, Stdio};
 
-    let input = "#[verus_spec(requires x>0,)]\nfn f(x:u32) {}\n";
+    let input = "#[verus_spec(requires x>0,)]\nfn f(x:u32) {\n\
+                 proof!{assert(x>0);}\n\
+                 proof_decl!{let ghost y=x as int;}\n\
+                 proof_with!(Tracked(y),Ghost(x)=>Ghost(z));\n}\n";
     let expected = format_spec_attrs(input, false);
     let mut child = Command::new(env!("CARGO_BIN_EXE_verusfmt"))
         .args(["--verus-attrs", "--verus-only"])
@@ -278,4 +281,207 @@ fn cli_spec_attribute_option_supports_stdin_files_and_check_mode() {
     assert!(String::from_utf8(idempotency.stderr)
         .unwrap()
         .contains("Idempotent run"));
+}
+
+#[test]
+fn formats_proof_statements_and_declarations() {
+    let file = r#"fn f(x:u32) {
+    proof_decl!{let ghost mut y=x as int;let tracked z=token;}
+    proof!{
+        assert(y==x as int);
+
+        assert forall|i:int| 0<=i<x ==> i<y by { assert(i<y); }
+        proof!{assert(y>=0);}
+    }
+}
+"#;
+
+    assert_snapshot!(format_spec_attrs(file, false), @r"
+    fn f(x:u32) {
+        proof_decl! {
+            let ghost mut y = x as int;
+            let tracked z = token;
+        }
+        proof! {
+            assert(y == x as int);
+
+            assert forall|i: int| 0 <= i < x ==> i < y by {
+                assert(i < y);
+            }
+            proof! {
+                assert(y >= 0);
+            }
+        }
+    }
+    ");
+}
+
+#[test]
+fn formats_proof_with_inputs_outputs_and_follow_expressions() {
+    let file = r#"fn f() {
+    proof_with!(Tracked(&mut token),Ghost(x+1)=>(Tracked(out),Ghost(y))|=Ghost(z+2));
+    proof_with!(|=Ghost(x+1));
+    proof_with!{p:Tracked(token),g:Ghost(x+1)}
+    proof_with!{=>(Ghost(y),Tracked(z))}
+    proof_with![Tracked(token)=>Tracked(out)];
+    proof_with!();
+    proof_with!(
+        Tracked(a_very_long_token_name_that_requires_the_arguments_to_wrap),
+        Ghost(another_very_long_ghost_argument_name_that_requires_wrapping)
+        => (Tracked(output_token), Ghost(output_value))
+    );
+}
+"#;
+
+    assert_snapshot!(format_spec_attrs(file, false), @r"
+    fn f() {
+        proof_with!(Tracked(&mut token), Ghost(x + 1) => (Tracked(out), Ghost(y)) |= Ghost(z + 2));
+        proof_with!(|= Ghost(x + 1));
+        proof_with! { p: Tracked(token), g: Ghost(x + 1) }
+        proof_with! { => (Ghost(y), Tracked(z)) }
+        proof_with![Tracked(token) => Tracked(out)];
+        proof_with!();
+        proof_with!(
+            Tracked(a_very_long_token_name_that_requires_the_arguments_to_wrap),
+            Ghost(another_very_long_ghost_argument_name_that_requires_wrapping),
+            => (Tracked(output_token), Ghost(output_value))
+        );
+    }
+    ");
+    format_spec_attrs(file, true);
+}
+
+#[test]
+fn proof_macros_use_verus_statement_formatting() {
+    let body = "let ghost x=seq![1,2,3]; assert(x.len()==3);";
+    let verus = parse_and_format(&format!("verus! {{ proof fn f() {{ {body} }} }}")).unwrap();
+    let expected_body = verus
+        .split_once("proof fn f() {\n")
+        .unwrap()
+        .1
+        .split_once("\n}")
+        .unwrap()
+        .0;
+
+    for name in ["proof", "proof_decl"] {
+        assert_eq!(
+            format_spec_attrs(&format!("{name}!{{{body}}}\n"), false),
+            format!("{name}! {{\n{expected_body}\n}}\n")
+        );
+    }
+}
+
+#[test]
+fn proof_macros_are_opt_in_inside_and_outside_verus() {
+    let macro_call = "proof!{assert(1+1==2);}";
+    let file = format!("fn f() {{ {macro_call} }}\n");
+
+    assert_eq!(parse_and_format(&file).unwrap(), file);
+    assert_eq!(
+        format_spec_attrs(&file, true),
+        "fn f() {\n    proof! {\n        assert(1 + 1 == 2);\n    }\n}\n"
+    );
+
+    let verus = format!("verus! {{ proof fn f() {{ {macro_call} }} }}");
+    assert!(parse_and_format(&verus).unwrap().contains(macro_call));
+    assert!(
+        format_spec_attrs(&verus, false).contains("proof! {\n        assert(1 + 1 == 2);\n    }")
+    );
+}
+
+#[test]
+fn proof_macro_scanning_preserves_unrelated_tokens() {
+    let file = r###"// proof!{invalid +}
+/// proof_decl!{invalid +}
+/* proof_with!(invalid +) */
+const TEXT: &str = "proof!{invalid +}";
+const RAW: &str = r#"proof_with!(invalid +)"#;
+quote! { proof!{invalid +} proof_decl!{invalid +} }
+macro_rules! example { () => { proof!{invalid +} } }
+other_proof!{invalid +}
+proof_with_other!(invalid +);
+"###;
+
+    assert_eq!(format_spec_attrs(file, false), file);
+}
+
+#[test]
+fn invalid_proof_macros_report_errors_when_enabled() {
+    for file in [
+        "proof!{assert(x +);}\n",
+        "proof_decl!{let ghost x=;}\n",
+        "proof_with!(Tracked(x)=>)\n",
+    ] {
+        assert!(verusfmt::run(
+            file,
+            verusfmt::RunOptions {
+                run_rustfmt: false,
+                fmt_verus_spec_attr: true,
+                ..Default::default()
+            }
+        )
+        .is_err());
+        assert_eq!(parse_and_format(file).unwrap(), file);
+    }
+}
+
+#[test]
+fn proof_macro_comments_and_delimiters_are_preserved() {
+    let file = r#"fn f() {
+    proof! {
+        // A proof comment.
+        assert(x>0); // Keep this inline.
+    }
+    proof_decl!(let ghost x=1;);
+    proof![assert(x>0);];
+    proof_with!(
+        // Extra inputs.
+        Tracked(token), // Keep the token.
+        Ghost(x)
+        => // Extra outputs.
+        (Tracked(out), Ghost(y))
+    );
+    proof_with!(Ghost(x) // Last argument.
+    );
+    proof_with!( // First argument.
+        Ghost(x)
+    );
+    proof_with!(|= // Follow expression.
+        Ghost(x)
+    );
+}
+"#;
+
+    let formatted = format_spec_attrs(file, false);
+
+    assert!(formatted.contains("// A proof comment."));
+    assert!(formatted.contains("assert(x > 0);  // Keep this inline."));
+    assert!(formatted.contains("proof_decl!(\n"));
+    assert!(formatted.contains("proof![\n"));
+    assert!(formatted.contains("// Extra inputs."));
+    assert!(formatted.contains("Tracked(token),  // Keep the token."));
+    assert!(formatted.contains("// Extra outputs."));
+    assert!(formatted.contains("(Tracked(out), Ghost(y))"));
+    assert!(formatted.contains("// Last argument."));
+    assert!(formatted.contains("// First argument."));
+    assert!(formatted.contains("// Follow expression."));
+    format_spec_attrs(file, true);
+}
+
+#[test]
+fn proof_macros_and_verus_macros_survive_rustfmt_together() {
+    let file = r#"fn f() {
+    proof!{assert(true);}
+    verus! { proof fn lemma() ensures true, {} }
+    proof_decl!{let ghost x=1;}
+    proof_with!(Ghost(x)=>Ghost(y));
+}
+"#;
+
+    let formatted = format_spec_attrs(file, true);
+
+    assert!(formatted.contains("proof! {\n        assert(true);\n    }"));
+    assert!(formatted.contains("proof fn lemma()"));
+    assert!(formatted.contains("proof_decl! {\n        let ghost x = 1;\n    }"));
+    assert!(formatted.contains("proof_with!(Ghost(x) => Ghost(y));"));
 }

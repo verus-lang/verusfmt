@@ -54,6 +54,10 @@ This uses the same formatting as function and loop specifications inside
 `verus! {}`, including `requires`, `ensures`, and `invariant` clauses. Combine it
 with `--verus-only` to leave the surrounding Rust code unchanged.
 
+The same option also formats `proof!`, `proof_with!`, and `proof_decl!` macro
+contents, including proof statements, ghost/tracked declarations, and ghost
+inputs and outputs.
+
 **Overriding verusfmt**
 
 To prevent `verusfmt` from processing a particular item or expression, add the `#[verusfmt::skip]` attribute.

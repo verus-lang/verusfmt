@@ -61,6 +61,32 @@ file = {
     EOI
 }
 
+file_with_proof_macros = ${
+    SOI ~
+    (non_verus_or_proof ~ (verus_macro_use | proof_macro_use))* ~
+    non_verus_or_proof? ~
+    EOI
+}
+
+non_verus_or_proof = @{
+    (!("verus" ~ WHITESPACE* ~ "!" ~ WHITESPACE* ~ "{") ~
+     !proof_macro_start ~
+     (non_verus_macro_call | string | raw_string | byte_string |
+      raw_byte_string | char | COMMENT | ANY))*
+}
+
+proof_macro_name = @{
+    ("proof_with" | "proof_decl" | "proof") ~ !(ASCII_ALPHANUMERIC | "_")
+}
+
+proof_macro_start = !{
+    proof_macro_name ~ "!" ~ &("{" | "(" | "[")
+}
+
+proof_macro_use = !{
+    proof_macro_name ~ "!" ~ (curly_tree | paren_tree | square_tree)
+}
+
 /// Region of code that doesn't contain any Verus macro use whatsoever
 non_verus = @{
   (!("verus" ~ WHITESPACE* ~ "!" ~ WHITESPACE* ~ "{") ~ (non_verus_macro_call | string | raw_string | byte_string | raw_byte_string | char | COMMENT | ANY))*

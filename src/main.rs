@@ -32,7 +32,7 @@ struct Args {
     /// Only format code inside the Verus macro
     #[arg(long = "verus-only")]
     verus_only: bool,
-    /// Also format specifications inside #[verus_spec(...)] attributes
+    /// Also format #[verus_spec(...)] attributes and proof!, proof_with!, and proof_decl! macros
     #[arg(long = "verus-attrs")]
     fmt_verus_spec_attr: bool,
     /// Print debugging output (can be repeated for more detail)

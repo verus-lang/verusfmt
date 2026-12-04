@@ -79,13 +79,14 @@ file = {
     EOI
 }
 
-/// A separate pass over specification attributes, after rustfmt has placed Rust items.
+/// A separate pass over specification attributes and proof macros, after rustfmt has placed Rust items.
 verus_spec_attr_file = {
-    SOI ~ (verus_spec_attr | non_verus_spec_attr)* ~ EOI
+    SOI ~ (verus_spec_attr | proof_macro_call | non_verus_spec_attr)* ~ EOI
 }
 
 verus_spec_attr_start = !{
-    "#" ~ "[" ~ "verus_spec" ~ &"("
+    ("#" ~ "[" ~ "verus_spec" ~ &"(")
+  | (proof_macro_name ~ "!" ~ &("{" | "(" | "["))
 }
 
 non_verus_spec_attr = @{
@@ -583,9 +584,69 @@ seq_macro_call = {
     lbracket_str ~ comma_delimited_exprs? ~ rbracket_str
 }
 
+proof_macro_name = @{
+    proof_with_name | proof_stmts_macro_name
+}
+
+proof_stmts_macro_name = @{
+    ("proof_decl" | "proof") ~ !(ASCII_ALPHANUMERIC | "_")
+}
+
+proof_with_name = @{
+    "proof_with" ~ !(ASCII_ALPHANUMERIC | "_")
+}
+
+proof_macro_call = {
+    proof_with_macro | proof_stmts_macro
+}
+
+proof_stmts_macro = {
+    proof_stmts_macro_name ~ bang_str ~ proof_stmts_body
+}
+
+proof_stmts_body = ${
+    "{" ~ proof_macro_stmts ~ "}"
+  | "(" ~ proof_macro_stmts ~ ")"
+  | "[" ~ proof_macro_stmts ~ "]"
+}
+
+proof_macro_stmts = ${
+    (WHITESPACE | COMMENT)* ~
+    (attr ~ (WHITESPACE | COMMENT)*)* ~
+    (stmt ~ (MULTI_NEWLINE | WHITESPACE | COMMENT)*)* ~
+    expr? ~ (WHITESPACE | COMMENT)*
+}
+
+proof_with_macro = {
+    proof_with_name ~ bang_str ~ proof_with_body
+}
+
+proof_with_body = {
+    "{" ~ proof_with_args? ~ proof_with_outputs? ~ proof_with_follows? ~ "}"
+  | "(" ~ proof_with_args? ~ proof_with_outputs? ~ proof_with_follows? ~ ")"
+  | "[" ~ proof_with_args? ~ proof_with_outputs? ~ proof_with_follows? ~ "]"
+}
+
+proof_with_args = {
+    proof_with_arg ~ ("," ~ proof_with_arg)* ~ ","? ~ (WHITESPACE | COMMENT)*
+}
+
+proof_with_arg = {
+    (name ~ colon_str)? ~ expr
+}
+
+proof_with_outputs = {
+    fatarrow_str ~ pat_no_top_alt
+}
+
+proof_with_follows = {
+    "|=" ~ expr
+}
+
 // TODO: Special handling for the state_machine! macros?
 macro_call = {
-    calc_macro_call
+    attr* ~ proof_macro_call
+  | calc_macro_call
   | seq_macro_call
   | attr* ~ path ~ bang_str ~ delim_token_tree
 }
@@ -601,7 +662,8 @@ macro_call = {
 // can switch to the alternative if we find situations where it might be better
 // suited.
 macro_call_stmt = {
-    calc_macro_call
+    attr* ~ proof_macro_call
+  | calc_macro_call
   | attr* ~ path ~ bang_str ~ !"=" ~ lbrace_str ~ token_tree* ~ rbrace_str
 }
 
@@ -610,7 +672,8 @@ macro_call_stmt = {
 // before `macro_call_stmt`, which would match just the macro and strand the
 // postfix.
 macro_expr_stmt = {
-    attr* ~ path ~ bang_str ~ !"=" ~ lbrace_str ~ token_tree* ~ rbrace_str ~ expr_outer+
+    attr* ~ proof_macro_call ~ expr_outer+
+  | attr* ~ path ~ bang_str ~ !"=" ~ lbrace_str ~ token_tree* ~ rbrace_str ~ expr_outer+
 }
 
 // See https://doc.rust-lang.org/beta/reference/tokens.html#punctuation
