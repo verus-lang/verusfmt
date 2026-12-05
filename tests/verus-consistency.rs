@@ -1047,6 +1047,35 @@ unsafe impl const A for T {
 }
 
 #[test]
+fn verus_const_unsafe_impl() {
+    let file = r#"
+verus! {
+
+const unsafe impl<T> SliceIndex<[T]> for usize {
+    type Output = T;
+}
+
+const unsafe impl<A> Allocator for &A where A: [const] Allocator + ?Sized { }
+
+} // verus!
+"#;
+
+    assert_snapshot!(parse_and_format(file).unwrap(), @r###"
+    verus! {
+
+    const unsafe impl<T> SliceIndex<[T]> for usize {
+        type Output = T;
+    }
+
+    const unsafe impl<A> Allocator for &A where A: [const] Allocator + ?Sized {
+
+    }
+
+    } // verus!
+    "###);
+}
+
+#[test]
 fn verus_trait_associated_const() {
     let file = r#"
 verus! {
