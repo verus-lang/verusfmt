@@ -935,7 +935,7 @@ assoc_item = {
 
 impl = {
     attr* ~ visibility? ~
-    default_str? ~ unsafe_str? ~ const_str? ~
+    default_str? ~ const_str? ~ unsafe_str? ~
     impl_str ~ spaced_generic_param_list? ~ (const_str? ~ bang_str? ~ type ~ for_str)? ~ type ~ where_clause? ~
     assoc_item_list
 }
