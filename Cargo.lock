@@ -550,7 +550,7 @@ dependencies = [
  "glob",
  "proc-macro2",
  "quote",
- "syn 2.0.119",
+ "syn 3.0.10",
  "syn-mid",
 ]
 
@@ -1829,13 +1829,13 @@ dependencies = [
 
 [[package]]
 name = "syn-mid"
-version = "0.6.1"
+version = "0.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7d5e166bbae6b7432f98746c4ae88499edc64b08f407eb0c3ba7ceff690aaf5f"
+checksum = "dc398933973ffc7a6d3140664a28159eed56e0e9c9ce48478a461e4adc2db9e2"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 2.0.119",
+ "syn 3.0.10",
 ]
 
 [[package]]
