@@ -19,24 +19,24 @@ exclude = [
 ]
 
 [dependencies]
-axoupdater = { version = "0.10.0", features = ["blocking", "github_releases"], default-features = false, optional = true }
-clap = { version = "4.6.0", features = ["derive"] }
-fs-err = "3.3.0"
+axoupdater = { version = "0.10.3", features = ["blocking", "github_releases"], default-features = false, optional = true }
+clap = { version = "4.6.10", features = ["derive"] }
+fs-err = "3.3.2"
 miette = { version = "7.6.0", features = ["fancy"] }
-pest = "2.8"
-pest_derive = "2.8"
+pest = "2.9"
+pest_derive = "2.9"
 pretty = "0.12.5"
-regex = "1.12.3"
-similar = "3.1.0"
+regex = "1.13.2"
+similar = "3.2.1"
 tempfile = "3.27.0"
-thiserror = "2.0.18"
+thiserror = "2.0.21"
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23" }
 
 [dev-dependencies]
-insta = { version = "1.47.2" }
-similar = { version = "3.1.0" }
-stacker = "0.1.23"
+insta = { version = "1.49.0" }
+similar = { version = "3.2.1" }
+stacker = "0.1.25"
 glob-macro = { path = "glob-macro" }
 
 [features]
