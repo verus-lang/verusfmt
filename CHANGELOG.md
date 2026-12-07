@@ -2,6 +2,13 @@
 
 A log of unreleased changes lives in [`.changelog-unreleased/`](.changelog-unreleased/); to record a new change, add a new file there. All lines from there will be concatenated together when making a new release.
 
+# v0.7.5
+
+* Support `opens_invariants` clauses on closures ([verus-lang/verus#3199](https://github.com/verus-lang/verus/pull/3199)).
+* Add support for `const unsafe impl`
+* Support generic arguments in associated type bindings, such as `Other<'c> = &'c T`
+* Support brace-delimited macro statements followed by a postfix, such as `m! { ... }.is_ok()`
+
 # v0.7.4
 
 * Improve support for generic type bounds
