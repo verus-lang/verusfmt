@@ -20,6 +20,10 @@ install-updater = false
 # Path that installers should place binaries in
 install-path = "CARGO_HOME"
 
+# Override dist's default GitHub runners, since the defaults (macos-14 etc.) are no longer supported
+[dist.github-custom-runners]
+aarch64-apple-darwin = "macos-15"
+
 # Workaround for cargo-dist regenerating action refs; see https://github.com/axodotdev/cargo-dist/issues/2323#issuecomment-4274132199
 [dist.github-action-commits]
 "actions/checkout" = "3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1"
