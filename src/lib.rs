@@ -1205,7 +1205,7 @@ fn to_doc<'a>(
                 block_braces(arena, mapped, terminal_expr(&pairs))
             }
         }
-        Rule::ref_expr => map_to_doc(ctx, arena, pair),
+        Rule::ref_expr | Rule::ref_expr_no_struct => map_to_doc(ctx, arena, pair),
         Rule::proof_block => map_to_doc(ctx, arena, pair),
         Rule::block_expr => map_to_doc(ctx, arena, pair),
         Rule::fn_block_expr => {
@@ -1530,6 +1530,7 @@ fn to_doc<'a>(
         Rule::inner_docstring_comment => s,
         Rule::verus_macro_body => items_to_doc(ctx, arena, pair, false),
         Rule::file
+        | Rule::ref_expr_prefix
         | Rule::non_verus
         | Rule::non_verus_macro_call
         | Rule::verus_macro_use
