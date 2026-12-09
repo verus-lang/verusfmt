@@ -44,6 +44,21 @@ verusfmt foo.rs
 
 See `verusfmt --help` for more options and details.
 
+To also format specifications inside `#[verus_spec(...)]` attributes, use:
+
+```sh
+verusfmt --verus-attrs foo.rs
+```
+
+This uses the same formatting as function and loop specifications inside
+`verus! {}`, including `requires`, `ensures`, and `invariant` clauses. Combine it
+with `--verus-only` to leave the surrounding Rust code unchanged.
+
+The same option also formats `proof!`, `proof_with!`, and `proof_decl!` macro
+contents, including proof statements, ghost/tracked declarations, and ghost
+inputs and outputs. Attributes also support `with` clauses declaring extra
+ghost/tracked parameters and return values.
+
 **Overriding verusfmt**
 
 To prevent `verusfmt` from processing a particular item or expression, add the `#[verusfmt::skip]` attribute.

@@ -46,19 +46,33 @@ impl Default for RustFmtConfig {
 
 impl RustFmtConfig {
     pub fn run(&self, s: &str) -> Option<String> {
-        rustfmt_with_config(s, self)
+        rustfmt_with_config(s, self, false)
+    }
+
+    pub(crate) fn run_with_proof_macros(&self, s: &str) -> Option<String> {
+        rustfmt_with_config(s, self, true)
     }
 }
 
 /// Run rustfmt, only on code outside the `verus!` macro.
-fn rustfmt_with_config(s: &str, config: &RustFmtConfig) -> Option<String> {
-    let parsed_file = MinimalVerusParser::parse(Rule::file, s)
+fn rustfmt_with_config(
+    s: &str,
+    config: &RustFmtConfig,
+    preserve_proof_macros: bool,
+) -> Option<String> {
+    let file_rule = if preserve_proof_macros {
+        Rule::file_with_proof_macros
+    } else {
+        Rule::file
+    };
+    let parsed_file = MinimalVerusParser::parse(file_rule, s)
         .expect("Minimal parsing should never fail. If it did, please report this as an error.")
         .next()
         .expect("There will be exactly one `file` rule matched in a valid parsed file")
         .into_inner();
 
     let mut folded_verus_macro_invocations = vec![];
+    let mut folded_proof_macro_invocations = vec![];
     let mut collapsed_input = String::new();
 
     for pair in parsed_file {
@@ -70,7 +84,7 @@ fn rustfmt_with_config(s: &str, config: &RustFmtConfig) -> Option<String> {
             Rule::WHITESPACE => {
                 unreachable!("All whitespace should be auto-eaten")
             }
-            Rule::non_verus | Rule::COMMENT => {
+            Rule::non_verus | Rule::non_verus_or_proof | Rule::COMMENT => {
                 collapsed_input += pair.as_str();
                 if rule == Rule::COMMENT && is_multiline_comment(&pair) {
                     collapsed_input += "\n";
@@ -80,6 +94,29 @@ fn rustfmt_with_config(s: &str, config: &RustFmtConfig) -> Option<String> {
                 folded_verus_macro_invocations.push(pair.as_str().trim());
                 collapsed_input += "verus!{}\n";
             }
+            Rule::proof_macro_use => {
+                folded_proof_macro_invocations.push(pair.as_str());
+                let mut children = pair.into_inner();
+                let name = children.next().unwrap();
+                let body = children
+                    .find(|p| {
+                        matches!(
+                            p.as_rule(),
+                            Rule::curly_tree | Rule::paren_tree | Rule::square_tree
+                        )
+                    })
+                    .unwrap();
+                let delimiters = match body.as_rule() {
+                    Rule::curly_tree => "{}",
+                    Rule::paren_tree => "()",
+                    Rule::square_tree => "[]",
+                    _ => unreachable!(),
+                };
+
+                collapsed_input += name.as_str();
+                collapsed_input += "!";
+                collapsed_input += delimiters;
+            }
             _ => {
                 unreachable!("Unexpected rule: {:?}", rule)
             }
@@ -88,13 +125,14 @@ fn rustfmt_with_config(s: &str, config: &RustFmtConfig) -> Option<String> {
 
     let formatted = run_rustfmt(&collapsed_input, config)?;
 
-    let parsed_file = MinimalVerusParser::parse(Rule::file, &formatted)
+    let parsed_file = MinimalVerusParser::parse(file_rule, &formatted)
         .expect("Minimal parsing should never fail. If it did, please report this as an error.")
         .next()
         .expect("There will be exactly one `file` rule matched in a valid parsed file")
         .into_inner();
 
     let mut folded_verus_macro_invocations = folded_verus_macro_invocations.into_iter();
+    let mut folded_proof_macro_invocations = folded_proof_macro_invocations.into_iter();
     let mut final_output = String::new();
 
     let mut immediately_after_verus_macro = false;
@@ -107,7 +145,7 @@ fn rustfmt_with_config(s: &str, config: &RustFmtConfig) -> Option<String> {
             Rule::WHITESPACE => {
                 unreachable!("All whitespace should be auto-eaten")
             }
-            Rule::non_verus | Rule::COMMENT => {
+            Rule::non_verus | Rule::non_verus_or_proof | Rule::COMMENT => {
                 if immediately_after_verus_macro {
                     if pair.as_str().trim_start().starts_with('}') && final_output.ends_with("    ")
                     {
@@ -139,6 +177,9 @@ fn rustfmt_with_config(s: &str, config: &RustFmtConfig) -> Option<String> {
                 final_output += &trailing_whitespace;
                 immediately_after_verus_macro = true;
             }
+            Rule::proof_macro_use => {
+                final_output += folded_proof_macro_invocations.next().unwrap();
+            }
             _ => {
                 unreachable!("Unexpected rule: {:?}", rule)
             }
@@ -147,6 +188,7 @@ fn rustfmt_with_config(s: &str, config: &RustFmtConfig) -> Option<String> {
 
     // Sanity check that we haven't dropped Verus code anywhere
     assert_eq!(folded_verus_macro_invocations.next(), None);
+    assert_eq!(folded_proof_macro_invocations.next(), None);
 
     Some(final_output)
 }

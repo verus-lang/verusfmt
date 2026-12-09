@@ -23,6 +23,7 @@ const INLINE_COMMENT_SPACE: usize = 2;
 
 struct Context {
     inline_comment_lines: HashSet<usize>,
+    fmt_verus_spec_attr: bool,
 }
 
 // When in doubt, we should generally try to stick to Rust style guidelines:
@@ -40,9 +41,19 @@ fn comma_delimited<'a>(
     pair: Pair<'a, Rule>,
     is_tuple: bool,
 ) -> DocBuilder<'a, Arena<'a>> {
+    comma_delimited_with_suffix(ctx, arena, pair, is_tuple, arena.nil())
+}
+
+fn comma_delimited_with_suffix<'a>(
+    ctx: &Context,
+    arena: &'a Arena<'a, ()>,
+    pair: Pair<'a, Rule>,
+    is_tuple: bool,
+    suffix: DocBuilder<'a, Arena<'a>>,
+) -> DocBuilder<'a, Arena<'a>> {
     let pairs = pair.into_inner();
     if pairs.clone().count() == 0 {
-        arena.nil()
+        suffix
     } else {
         let num_comments = pairs
             .clone()
@@ -94,7 +105,10 @@ fn comma_delimited<'a>(
                 }
             }
         });
-        let doc = arena.line_().append(arena.concat(comma_separated));
+        let doc = arena
+            .line_()
+            .append(arena.concat(comma_separated))
+            .append(suffix);
         if trailing_comment {
             debug!("Trailing comment: Yes");
             doc.nest(INDENT_SPACES)
@@ -329,7 +343,11 @@ fn comment_to_doc<'a>(
             .append(s)
             .append(arena.text(INLINE_COMMENT_FIXUP))
             .append(if add_newline {
-                arena.line()
+                if ctx.fmt_verus_spec_attr && raw_comment.starts_with("//") {
+                    arena.hardline()
+                } else {
+                    arena.line()
+                }
             } else {
                 arena.nil()
             });
@@ -876,12 +894,124 @@ fn to_doc<'a>(
         }
         Rule::calc_macro_call => map_to_doc(ctx, arena, pair),
         Rule::seq_macro_call => map_to_doc(ctx, arena, pair),
+        Rule::proof_macro_call => {
+            if ctx.fmt_verus_spec_attr {
+                map_to_doc(ctx, arena, pair)
+            } else {
+                s
+            }
+        }
+        Rule::proof_macro_name | Rule::proof_stmts_macro_name | Rule::proof_with_name => s,
+        Rule::proof_stmts_macro | Rule::proof_with_macro => {
+            arena.concat(pair.into_inner().map(|p| {
+                let is_braced_body =
+                    matches!(p.as_rule(), Rule::proof_stmts_body | Rule::proof_with_body)
+                        && p.as_str().starts_with('{');
+                let doc = to_doc(ctx, p, arena);
+
+                if is_braced_body {
+                    arena.space().append(doc)
+                } else {
+                    doc
+                }
+            }))
+        }
+        Rule::proof_stmts_body => {
+            let (opening, closing) = match pair.as_str().as_bytes()[0] {
+                b'{' => ("{", "}"),
+                b'(' => ("(", ")"),
+                b'[' => ("[", "]"),
+                _ => unreachable!(),
+            };
+            let body = pair.into_inner().next().unwrap();
+            let pairs = body.into_inner();
+
+            if pairs.is_empty() {
+                arena.text(opening).append(closing)
+            } else {
+                arena
+                    .text(opening)
+                    .append(
+                        arena
+                            .hardline()
+                            .append(map_pairs_to_doc(ctx, arena, &pairs))
+                            .nest(INDENT_SPACES),
+                    )
+                    .append(if terminal_expr(&pairs) {
+                        arena.hardline()
+                    } else {
+                        arena.nil()
+                    })
+                    .append(closing)
+            }
+        }
+        Rule::proof_macro_stmts => map_to_doc(ctx, arena, pair),
+        Rule::proof_with_body => {
+            let opening = pair.as_str().as_bytes()[0];
+            let mut pairs = pair.into_inner();
+            let has_content = pairs.peek().is_some();
+            let mut prefix = arena.nil();
+            let args = if pairs.clone().any(|p| p.as_rule() == Rule::proof_with_args) {
+                while pairs.peek().unwrap().as_rule() != Rule::proof_with_args {
+                    prefix = prefix.append(to_doc(ctx, pairs.next().unwrap(), arena));
+                }
+
+                pairs.next()
+            } else {
+                None
+            };
+            let suffix = arena.concat(pairs.enumerate().map(|(i, p)| {
+                let doc = to_doc(ctx, p, arena);
+
+                if args.is_some() || i > 0 {
+                    arena.line().append(doc)
+                } else {
+                    doc
+                }
+            }));
+            let doc = if let Some(args) = args {
+                prefix
+                    .nest(INDENT_SPACES)
+                    .append(comma_delimited_with_suffix(ctx, arena, args, false, suffix))
+            } else if has_content {
+                arena
+                    .line_()
+                    .append(suffix)
+                    .nest(INDENT_SPACES)
+                    .append(arena.line_())
+            } else {
+                arena.nil()
+            };
+
+            match opening {
+                b'{' if has_content => spaced_braces(arena, doc).group(),
+                b'{' => arena.text("{}"),
+                b'(' => doc.parens().group(),
+                b'[' => doc.brackets().group(),
+                _ => unreachable!(),
+            }
+        }
+        Rule::proof_with_args => unreachable!("Formatted together with proof_with! outputs"),
+        Rule::proof_with_arg => map_to_doc(ctx, arena, pair),
+        Rule::proof_with_outputs => arena
+            .text("=> ")
+            .append(
+                arena.concat(
+                    pair.into_inner()
+                        .filter(|p| p.as_rule() != Rule::fatarrow_str)
+                        .map(|p| to_doc(ctx, p, arena)),
+                ),
+            )
+            .group(),
+        Rule::proof_with_follows => arena
+            .text("|= ")
+            .append(map_to_doc(ctx, arena, pair))
+            .group(),
         Rule::macro_call | Rule::macro_call_stmt | Rule::macro_expr_stmt => {
-            if pair
-                .clone()
-                .into_inner()
-                .any(|x| matches!(x.as_rule(), Rule::calc_macro_call | Rule::seq_macro_call))
-            {
+            if pair.clone().into_inner().any(|x| {
+                matches!(x.as_rule(), Rule::calc_macro_call | Rule::seq_macro_call)
+                    || (ctx.fmt_verus_spec_attr && x.as_rule() == Rule::proof_macro_call)
+            }) {
                 map_to_doc(ctx, arena, pair)
             } else {
                 s
@@ -1103,6 +1233,57 @@ fn to_doc<'a>(
         Rule::where_preds => comma_delimited(ctx, arena, pair, false).group(),
         Rule::where_pred => map_to_doc(ctx, arena, pair),
         Rule::visibility => map_to_doc(ctx, arena, pair).append(arena.space()),
+        Rule::verus_spec_attr => {
+            let pairs = pair.into_inner();
+
+            if pairs.is_empty() {
+                arena.text("#[verus_spec()]")
+            } else {
+                arena
+                    .concat(pairs.map(|p| {
+                        match p.as_rule() {
+                            Rule::COMMENT => arena
+                                .hardline()
+                                .append(to_doc(ctx, p, arena))
+                                .nest(INDENT_SPACES),
+                            Rule::verus_spec_attr_return | Rule::verus_spec_attr_with => {
+                                to_doc(ctx, p, arena)
+                            }
+                            _ => {
+                                let children = p.into_inner();
+
+                                arena.concat(children.map(|p| match p.as_rule() {
+                                    Rule::COMMENT => to_doc(ctx, p, arena).nest(2 * INDENT_SPACES),
+                                    _ => to_doc(ctx, p, arena),
+                                }))
+                            }
+                        }
+                    }))
+                    .append(arena.hardline())
+                    .enclose("#[verus_spec(", ")]")
+            }
+        }
+        Rule::verus_spec_attr_return => {
+            arena.concat(pair.into_inner().map(|p| match p.as_rule() {
+                Rule::fatarrow_str => arena.text(" =>"),
+                _ => to_doc(ctx, p, arena),
+            }))
+        }
+        Rule::verus_spec_attr_with => arena
+            .hardline()
+            .append("with")
+            .nest(INDENT_SPACES)
+            .append(map_to_doc(ctx, arena, pair)),
+        Rule::verus_spec_with_params => comma_delimited_full(ctx, arena, pair).nest(INDENT_SPACES),
+        Rule::verus_spec_with_param => map_to_doc(ctx, arena, pair),
+        Rule::verus_spec_with_return => arena
+            .hardline()
+            .append("-> ")
+            .append(arena.concat(pair.into_inner().map(|p| match p.as_rule() {
+                Rule::verus_spec_with_params => comma_delimited(ctx, arena, p, false).group(),
+                _ => to_doc(ctx, p, arena),
+            })))
+            .nest(2 * INDENT_SPACES),
         Rule::attr_core => arena.text(pair.as_str()),
         Rule::attr => {
             let d = map_to_doc(ctx, arena, pair.clone());
@@ -1530,6 +1711,9 @@ fn to_doc<'a>(
         Rule::inner_docstring_comment => s,
         Rule::verus_macro_body => items_to_doc(ctx, arena, pair, false),
         Rule::file
+        | Rule::verus_spec_attr_file
+        | Rule::verus_spec_attr_start
+        | Rule::non_verus_spec_attr
         | Rule::non_verus
         | Rule::non_verus_macro_call
         | Rule::verus_macro_use
@@ -1774,9 +1958,10 @@ impl miette::Diagnostic for ParseAndFormatError {
     }
 }
 
-fn parse_and_format(s: &str) -> miette::Result<String> {
+fn parse_and_format(s: &str, fmt_verus_spec_attr: bool) -> miette::Result<String> {
     let ctx = Context {
         inline_comment_lines: find_inline_comment_lines(s),
+        fmt_verus_spec_attr,
     };
     let parsed_file = VerusParser::parse(Rule::file, s)
         .map_err(ParseAndFormatError::from)?
@@ -1885,6 +2070,8 @@ pub struct RunOptions {
     pub run_rustfmt: bool,
     /// Whether to perform extra configuration for the rustfmt run. Ignored if `run_rustfmt` is false.
     pub rustfmt_config: RustFmtConfig,
+    /// Whether to also format `#[verus_spec(...)]`, `proof!`, `proof_with!`, and `proof_decl!`.
+    pub fmt_verus_spec_attr: bool,
 }
 
 impl Default for RunOptions {
@@ -1893,6 +2080,7 @@ impl Default for RunOptions {
             file_name: None,
             run_rustfmt: true,
             rustfmt_config: Default::default(),
+            fmt_verus_spec_attr: false,
         }
     }
 }
@@ -1903,9 +2091,9 @@ pub fn run(s: &str, opts: RunOptions) -> miette::Result<String> {
 
     let file_name = opts.file_name.clone().unwrap_or("<input>".into());
 
-    let verus_fmted = parse_and_format(unparsed_file).map_err(|e| {
+    let verus_fmted = parse_and_format(unparsed_file, opts.fmt_verus_spec_attr).map_err(|e| {
         e.with_source_code(miette::NamedSource::new(
-            file_name,
+            file_name.clone(),
             unparsed_file.to_owned(),
         ))
     })?;
@@ -1913,10 +2101,60 @@ pub fn run(s: &str, opts: RunOptions) -> miette::Result<String> {
     let formatted_output = if !opts.run_rustfmt {
         verus_fmted
     } else {
-        opts.rustfmt_config
-            .run(&verus_fmted)
-            .ok_or(miette::miette!("rustfmt failed"))?
+        let output = if opts.fmt_verus_spec_attr {
+            opts.rustfmt_config.run_with_proof_macros(&verus_fmted)
+        } else {
+            opts.rustfmt_config.run(&verus_fmted)
+        };
+
+        output.ok_or(miette::miette!("rustfmt failed"))?
     };
 
+    if opts.fmt_verus_spec_attr {
+        format_verus_spec_attrs(&formatted_output)
+            .map_err(|e| e.with_source_code(miette::NamedSource::new(file_name, formatted_output)))
+    } else {
+        Ok(formatted_output)
+    }
+}
+
+fn format_verus_spec_attrs(s: &str) -> miette::Result<String> {
+    let parsed_file = VerusParser::parse(Rule::verus_spec_attr_file, s)
+        .map_err(ParseAndFormatError::from)?
+        .next()
+        .expect("There will be exactly one specification attribute file")
+        .into_inner();
+    let ctx = Context {
+        inline_comment_lines: find_inline_comment_lines(s),
+        fmt_verus_spec_attr: true,
+    };
+
+    let mut formatted_output = String::new();
+    let mut copied_until = 0;
+
+    for pair in parsed_file {
+        if !matches!(
+            pair.as_rule(),
+            Rule::verus_spec_attr | Rule::proof_macro_call
+        ) {
+            continue;
+        }
+
+        let span = pair.as_span();
+        let line_start = s[..span.start()].rfind('\n').map_or(0, |i| i + 1);
+        let indent: String = s[line_start..span.start()]
+            .chars()
+            .take_while(|c| matches!(c, ' ' | '\t'))
+            .collect();
+        let arena = Arena::<()>::new();
+        let doc = to_doc(&ctx, pair, &arena).indent(indent.len()).into_doc();
+        let formatted = strip_whitespace(fix_inline_comments(format_doc(doc)));
+
+        formatted_output += &s[copied_until..span.start()];
+        formatted_output += formatted.trim_start().trim_end_matches('\n');
+        copied_until = span.end();
+    }
+
+    formatted_output += &s[copied_until..];
     Ok(formatted_output)
 }

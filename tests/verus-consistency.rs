@@ -12,6 +12,7 @@ fn parse_and_format(s: &str) -> miette::Result<String> {
             file_name: None,
             run_rustfmt: true,
             rustfmt_config: Default::default(),
+            fmt_verus_spec_attr: false,
         },
     )
 }
