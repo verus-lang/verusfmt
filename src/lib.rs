@@ -1830,27 +1830,30 @@ fn parse_and_format(s: &str) -> miette::Result<String> {
                     let suffix_comments: Vec<_> = body_iter.collect();
                     (prefix_comments, body, suffix_comments)
                 };
-                formatted_output += VERUS_PREFIX;
+                let mut formatted_macro = String::from(VERUS_PREFIX);
                 for comment in &prefix_comments {
-                    formatted_output += comment.as_str();
-                    formatted_output += "\n";
+                    formatted_macro += comment.as_str();
+                    formatted_macro += "\n";
                 }
 
-                formatted_output += &format_item(&ctx, body);
+                formatted_macro += &format_item(&ctx, body);
 
                 if !suffix_comments.is_empty() {
-                    formatted_output += "\n";
+                    formatted_macro += "\n";
                 }
                 let mut first = true;
                 for comment in suffix_comments {
                     if !first {
-                        formatted_output += "\n";
+                        formatted_macro += "\n";
                     } else {
                         first = false;
                     }
-                    formatted_output += comment.as_str();
+                    formatted_macro += comment.as_str();
                 }
-                formatted_output += VERUS_SUFFIX;
+                formatted_macro += VERUS_SUFFIX;
+
+                // Only the macro's own output is cleaned up; the text around it stays verbatim.
+                formatted_output += &strip_whitespace(fix_inline_comments(formatted_macro));
 
                 // Mark any content after this macro as eligible to be copied
                 // verbatim:
@@ -1873,9 +1876,7 @@ fn parse_and_format(s: &str) -> miette::Result<String> {
             _ => unreachable!("Unexpected rule: {:?}", rule),
         }
     }
-    let fixed_output = fix_inline_comments(formatted_output);
-    let fixed_output = strip_whitespace(fixed_output);
-    Ok(fixed_output)
+    Ok(formatted_output)
 }
 
 /// Options to pass to [`run`]
