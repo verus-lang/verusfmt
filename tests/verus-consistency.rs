@@ -3878,6 +3878,44 @@ increment(var) atomically |update| {perm=Commit::get(update(perm));};
 }
 
 #[test]
+fn borrow_exprs() {
+    let file = r#"
+verus! {
+fn test(mut raw: u8, x: Option<u8>, mut xs: Vec<u8>) {
+    let _ = &raw;
+    let _ = &raw const raw;
+    let _ = &raw mut raw;
+    let _ = &const { 0 };
+    let _ = &Record { field: 0 };
+    if let Some(_) = &x {}
+    for _ in &xs {}
+    for _ in &mut xs {}
+}
+}
+"#;
+
+    assert_snapshot!(parse_and_format(file).unwrap(), @r###"
+    verus! {
+
+    fn test(mut raw: u8, x: Option<u8>, mut xs: Vec<u8>) {
+        let _ = &raw;
+        let _ = &raw const raw;
+        let _ = &raw mut raw;
+        let _ = &const { 0 };
+        let _ = &Record { field: 0 };
+        if let Some(_) = &x {
+        }
+        for _ in &xs {
+        }
+        for _ in &mut xs {
+        }
+    }
+
+    } // verus!
+    "###);
+}
+
+#[test]
 fn macro_stmt_with_postfix() {
     let file = r#"
 verus! {

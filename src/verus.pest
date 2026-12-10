@@ -1144,7 +1144,7 @@ expr_inner_no_struct = _{
   | macro_call
   | match_expr
   | paren_expr
-  | ref_expr
+  | ref_expr_no_struct
   | return_expr
   | tuple_expr
   | while_expr
@@ -1257,6 +1257,7 @@ expr_inner = {
   | quantifier_expr
   | prefix_expr
   | range_expr
+  | ref_expr
   | expr_inner_no_struct
   | path_expr
 }
@@ -1316,8 +1317,16 @@ stmt_list = ${
     "}"
 }
 
+ref_expr_prefix = _{
+    attr* ~ !"&&&" ~ amp_str ~ (raw_str ~ (const_str | mut_str) | mut_str)?
+}
+
 ref_expr = {
-    attr* ~ amp_str ~ (raw_str | mut_str | const_str)? ~ expr
+    ref_expr_prefix ~ expr
+}
+
+ref_expr_no_struct = {
+    ref_expr_prefix ~ expr_no_struct
 }
 
 proof_block = {
