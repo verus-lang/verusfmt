@@ -177,7 +177,7 @@ lifetime_ident = @{
 
 /// A valid string, accounting for escaped quotes too.
 string = @{
-    "\"" ~ ("\\\"" | !"\"" ~ ANY)* ~ "\""
+    "\"" ~ ("\\\\" | "\\\"" | !"\"" ~ ANY)* ~ "\""
 }
 
 raw_string = @{
