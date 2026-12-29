@@ -1490,7 +1490,7 @@ fn to_doc<'a>(
             comma_delimited_full(ctx, arena, pair).nest(INDENT_SPACES)
         }
         Rule::groupable_comma_delimited_exprs_for_verus_clauses => {
-            map_to_doc(ctx, arena, pair).nest(INDENT_SPACES).group()
+            map_to_doc(ctx, arena, pair).group()
         }
         Rule::single_expr_for_verus_clause => {
             comma_delimited_full(ctx, arena, pair).nest(INDENT_SPACES)

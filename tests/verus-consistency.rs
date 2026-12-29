@@ -3943,3 +3943,56 @@ fn acquire_lock() -> bool {
     } // verus!
     "###);
 }
+
+#[test]
+fn decreases_multiline_clauses_not_overindented() {
+    let file = r#"
+verus! {
+
+fn loop_with_elaborate_decreases() {
+    let mut done: bool = true;
+    let mut wrapped: bool = true;
+
+    while !done
+        invariant
+            done,
+        decreases
+            if done { 1int } else { 0int },
+            if wrapped { 1int } else { 0int },
+    {
+        done = true;
+    }
+}
+
+}
+"#;
+
+    assert_snapshot!(parse_and_format(file).unwrap(), @r#"
+    verus! {
+
+    fn loop_with_elaborate_decreases() {
+        let mut done: bool = true;
+        let mut wrapped: bool = true;
+
+        while !done
+            invariant
+                done,
+            decreases
+                if done {
+                    1int
+                } else {
+                    0int
+                },
+                if wrapped {
+                    1int
+                } else {
+                    0int
+                },
+        {
+            done = true;
+        }
+    }
+
+    } // verus!
+    "#);
+}
