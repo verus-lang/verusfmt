@@ -43,11 +43,11 @@ pub open spec fn div_pos(x: int, d: int) -> int
     recommends
         d > 0,
     decreases
-            (if x < 0 {
-                d - x
-            } else {
-                x
-            }),
+        (if x < 0 {
+            d - x
+        } else {
+            x
+        }),
     when d > 0
 {
     if x < 0 {

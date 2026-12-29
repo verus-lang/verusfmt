@@ -39,11 +39,11 @@ pub open spec fn mod_recursive(x: int, d: int) -> int
     recommends
         d > 0,
     decreases
-            (if x < 0 {
-                (d - x)
-            } else {
-                x
-            }),
+        (if x < 0 {
+            (d - x)
+        } else {
+            x
+        }),
     when d > 0
 {
     if x < 0 {
@@ -309,11 +309,11 @@ pub proof fn lemma_quotient_and_remainder(x: int, q: int, r: int, n: int)
         q == x / n,
         r == x % n,
     decreases
-            (if q > 0 {
-                q
-            } else {
-                -q
-            }),
+        (if q > 0 {
+            q
+        } else {
+            -q
+        }),
 {
     lemma_mod_basics(n);
     if q > 0 {

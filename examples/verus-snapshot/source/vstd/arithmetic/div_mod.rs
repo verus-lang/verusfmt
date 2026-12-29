@@ -975,11 +975,11 @@ pub broadcast proof fn lemma_mod_is_mod_recursive(x: int, m: int)
     ensures
         mod_recursive(x, m) == #[trigger] (x % m),
     decreases
-            (if x < 0 {
-                -x + m
-            } else {
-                x
-            }),
+        (if x < 0 {
+            -x + m
+        } else {
+            x
+        }),
 {
     reveal(mod_recursive);
     if x < 0 {
@@ -1139,11 +1139,11 @@ pub broadcast proof fn lemma_mod_multiples_vanish(a: int, b: int, m: int)
     ensures
         #[trigger] ((m * a + b) % m) == b % m,
     decreases
-            (if a > 0 {
-                a
-            } else {
-                -a
-            }),
+        (if a > 0 {
+            a
+        } else {
+            -a
+        }),
 {
     lemma_mod_auto(m);
     broadcast use group_mul_properties_internal;
@@ -1269,11 +1269,11 @@ proof fn lemma_fundamental_div_mod_converse_helper_1(u: int, d: int, r: int)
     ensures
         u == (u * d + r) / d,
     decreases
-            if u >= 0 {
-                u
-            } else {
-                -u
-            },
+        if u >= 0 {
+            u
+        } else {
+            -u
+        },
 {
     if u < 0 {
         lemma_fundamental_div_mod_converse_helper_1(u + 1, d, r);
@@ -1302,11 +1302,11 @@ proof fn lemma_fundamental_div_mod_converse_helper_2(u: int, d: int, r: int)
     ensures
         r == (u * d + r) % d,
     decreases
-            if u >= 0 {
-                u
-            } else {
-                -u
-            },
+        if u >= 0 {
+            u
+        } else {
+            -u
+        },
 {
     if u < 0 {
         lemma_fundamental_div_mod_converse_helper_2(u + 1, d, r);
