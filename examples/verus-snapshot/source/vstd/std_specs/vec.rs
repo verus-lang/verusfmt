@@ -97,9 +97,11 @@ pub assume_specification<T, A: Allocator>[ Vec::<T, A>::len ](vec: &Vec<T, A>) -
 ;
 
 ////// Other functions
+// does not allocate
 pub assume_specification<T>[ Vec::<T>::new ]() -> (v: Vec<T>)
     ensures
         v@ == Seq::<T>::empty(),
+    no_unwind
 ;
 
 pub assume_specification<T>[ <Vec<T> as core::default::Default>::default ]() -> (v: Vec<T>)
@@ -107,9 +109,11 @@ pub assume_specification<T>[ <Vec<T> as core::default::Default>::default ]() -> 
         v@ == Seq::<T>::empty(),
 ;
 
+// does not allocate
 pub assume_specification<T, A: Allocator>[ Vec::<T, A>::new_in ](alloc: A) -> (v: Vec<T, A>)
     ensures
         v@ == Seq::<T>::empty(),
+    no_unwind
 ;
 
 pub assume_specification<T>[ Vec::<T>::with_capacity ](capacity: usize) -> (v: Vec<T>)
@@ -306,6 +310,23 @@ pub assume_specification<T: Clone, A: Allocator + Clone>[ <Vec<T, A> as Clone>::
         forall|i| #![all_triggers] 0 <= i < vec.len() ==> cloned::<T>(vec[i], res[i]),
         vec_clone_trigger(*vec, res),
         vec@ =~= res@ ==> vec@ == res@,
+;
+
+pub assume_specification<T: Clone, A: Allocator + Clone>[ <Vec<T, A> as Clone>::clone_from ](
+    vec: &mut Vec<T, A>,
+    source: &Vec<T, A>,
+)
+    ensures
+        final(vec)@.len() == source@.len(),
+        forall|i: int| #![all_triggers] 0 <= i < source@.len() ==>
+            if i < old(vec)@.len() {
+                // Reused elements are updated with T::clone_from, or copied when T: TrivialClone.
+                cloned_from(source@[i], old(vec)@[i], final(vec)@[i])
+            } else {
+                cloned::<T>(source@[i], final(vec)@[i])
+            },
+        vec_clone_trigger(*source, *final(vec)),
+        source@ =~= final(vec)@ ==> source@ == final(vec)@,
 ;
 
 pub broadcast proof fn vec_clone_deep_view_proof<T: DeepView, A: Allocator>(

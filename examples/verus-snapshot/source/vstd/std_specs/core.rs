@@ -152,6 +152,11 @@ pub trait ExPtrPointee: PointeeSized {
 }
 
 #[verifier::external_trait_specification]
+pub trait ExThin: core::ptr::Pointee<Metadata = ()> + PointeeSized {
+    type ExternalTraitSpecificationFor: core::ptr::Thin;
+}
+
+#[verifier::external_trait_specification]
 pub trait ExBorrow<Borrowed> where Borrowed: ?Sized {
     type ExternalTraitSpecificationFor: core::borrow::Borrow<Borrowed>;
 }
@@ -217,6 +222,11 @@ pub assume_specification[ core::intrinsics::unlikely ](b: bool) -> (c: bool)
         c == b,
 ;
 
+pub assume_specification[ core::intrinsics::unreachable ]() -> !
+    requires
+        false,
+;
+
 pub assume_specification<T, F: FnOnce() -> T>[ bool::then ](b: bool, f: F) -> (ret: Option<T>)
     requires
         b ==> f.requires(()),
@@ -226,6 +236,19 @@ pub assume_specification<T, F: FnOnce() -> T>[ bool::then ](b: bool, f: F) -> (r
         } else {
             ret.is_none()
         },
+;
+
+pub assume_specification<T>[ bool::then_some ](b: bool, value: T) -> (ret: Option<T>)
+    ensures
+        ret == if b { Some(value) } else { None },
+;
+
+// `assert_unchecked(cond)` is undefined behaviour when `cond` is false
+pub assume_specification[ core::hint::assert_unchecked ](cond: bool)
+    requires
+        cond,
+    opens_invariants none
+    no_unwind
 ;
 
 pub assume_specification<T> [core::hint::must_use] (value: T) -> (ret: T)

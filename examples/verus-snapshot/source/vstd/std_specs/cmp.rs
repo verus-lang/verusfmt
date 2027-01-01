@@ -17,6 +17,8 @@ verus_skip_verusfmt! {
 pub trait ExPartialEq<Rhs: PointeeSized = Self>: PointeeSized {
     type ExternalTraitSpecificationFor: PartialEq<Rhs>;
 
+    /// Usually `true` for specific impls.
+    /// For `#[derive(PartialEq)]` impls with no `PartialEqSpecImpl` impl, Verus supplies `false`.
     spec fn obeys_eq_spec() -> bool;
 
     spec fn eq_spec(&self, other: &Rhs) -> bool;
@@ -35,6 +37,9 @@ pub trait ExPartialEq<Rhs: PointeeSized = Self>: PointeeSized {
 #[verifier::external_trait_specification]
 pub trait ExEq: PartialEq + PointeeSized {
     type ExternalTraitSpecificationFor: Eq;
+
+    // Hidden method that `#[derive(Eq)]` implements
+    fn assert_fields_are_eq(&self);
 }
 
 #[verifier::external_type_specification]
@@ -47,6 +52,8 @@ pub struct ExAssertParamIsEq<T: Eq + PointeeSized>(core::cmp::AssertParamIsEq<T>
 pub trait ExPartialOrd<Rhs: PointeeSized = Self>: PartialEq<Rhs> + PointeeSized {
     type ExternalTraitSpecificationFor: PartialOrd<Rhs>;
 
+    /// Usually `true` for specific impls.
+    /// For `#[derive(PartialOrd)]` impls with no `PartialOrdSpecImpl` impl, Verus supplies `false`.
     spec fn obeys_partial_cmp_spec() -> bool;
 
     spec fn partial_cmp_spec(&self, other: &Rhs) -> Option<Ordering>;
@@ -121,6 +128,8 @@ pub trait ExPartialOrd<Rhs: PointeeSized = Self>: PartialEq<Rhs> + PointeeSized 
 pub trait ExOrd: Eq + PartialOrd + PointeeSized {
     type ExternalTraitSpecificationFor: Ord;
 
+    /// Usually `true` for specific impls.
+    /// For `#[derive(Ord)]` impls with no `OrdSpecImpl` impl, Verus supplies `false`.
     spec fn obeys_cmp_spec() -> bool;
 
     spec fn cmp_spec(&self, other: &Self) -> Ordering;
@@ -130,6 +139,8 @@ pub trait ExOrd: Eq + PartialOrd + PointeeSized {
             Self::obeys_cmp_spec() ==> r == self.cmp_spec(other);
 
     fn max(self, other: Self) -> (r: Self)
+        where
+            Self: Sized,
         ensures
             ({
                 &&& Self::obeys_cmp_spec()
@@ -150,6 +161,8 @@ pub trait ExOrd: Eq + PartialOrd + PointeeSized {
     ;
 
     fn min(self, other: Self) -> (r: Self)
+        where
+            Self: Sized,
         ensures
             ({
                 &&& Self::obeys_cmp_spec()
@@ -170,6 +183,8 @@ pub trait ExOrd: Eq + PartialOrd + PointeeSized {
     ;
 
     fn clamp(self, min: Self, max: Self) -> (r: Self)
+        where
+            Self: Sized,
         requires
             // There's an "assert!(min <= max)" in the provided clamp that must succeed, so:
             Self::obeys_partial_cmp_spec(),
